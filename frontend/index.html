@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Airline Reservation System</title>
+    <!-- Using Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* A little custom style for better feel */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-slate-100 text-slate-800">
+
+    <div class="container mx-auto p-4 md:p-8 max-w-4xl">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-sky-700">Skyline Bookings</h1>
+            <p class="text-slate-500 mt-2">Find and book your next flight with dynamic pricing</p>
+        </header>
+
+        <!-- Search Form -->
+        <div class="bg-white p-6 rounded-lg shadow-md mb-8">
+            <form id="search-form">
+                <div class="grid md:grid-cols-3 gap-4">
+                    <div>
+                        <label for="origin" class="block text-sm font-medium text-slate-600 mb-1">From</label>
+                        <input type="text" id="origin" name="origin" value="Delhi" required class="w-full p-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition">
+                    </div>
+                    <div>
+                        <label for="destination" class="block text-sm font-medium text-slate-600 mb-1">To</label>
+                        <input type="text" id="destination" name="destination" value="Mumbai" required class="w-full p-2 border border-slate-300 rounded-md focus:ring-2 focus:ring-sky-500 focus:border-sky-500 transition">
+                    </div>
+                    <div class="md:self-end">
+                        <button type="submit" class="w-full bg-sky-600 text-white font-semibold p-2.5 rounded-md hover:bg-sky-700 transition-colors duration-300 shadow">Search Flights</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+        
+        <!-- Results Section -->
+        <div id="results-container" class="space-y-4">
+            <!-- Loader will be shown here -->
+            <div id="loader" class="hidden mx-auto loader"></div>
+            <!-- Flight results will be injected here by JavaScript -->
+        </div>
+
+        <!-- Message/Modal Area -->
+        <div id="message-box" class="hidden fixed top-5 right-5 bg-green-500 text-white p-4 rounded-lg shadow-xl transition-transform transform translate-x-full">
+            <p id="message-text"></p>
+        </div>
+
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        // This should be the address where your Python backend is running.
+        const API_BASE_URL = 'http://127.0.0.1:5000';
+
+        // --- DOM ELEMENTS ---
+        const searchForm = document.getElementById('search-form');
+        const resultsContainer = document.getElementById('results-container');
+        const loader = document.getElementById('loader');
+        const messageBox = document.getElementById('message-box');
+        const messageText = document.getElementById('message-text');
+
+        // --- EVENT LISTENERS ---
+        searchForm.addEventListener('submit', handleSearch);
+
+        // --- FUNCTIONS ---
+
+        /**
+         * Handles the flight search form submission.
+         */
+        async function handleSearch(event) {
+            event.preventDefault(); // Prevent the form from reloading the page
+            
+            const origin = event.target.origin.value;
+            const destination = event.target.destination.value;
+
+            // Clear previous results and show loader
+            resultsContainer.innerHTML = '';
+            loader.classList.remove('hidden');
+
+            try {
+                // Fetch data from our backend API
+                const response = await fetch(`${API_BASE_URL}/api/flights/search?origin=${origin}&destination=${destination}`);
+                if (!response.ok) {
+                    throw new Error('Network response was not ok');
+                }
+                const flights = await response.json();
+                displayFlights(flights);
+            } catch (error) {
+                console.error('Error fetching flights:', error);
+                resultsContainer.innerHTML = `<p class="text-center text-red-500">Could not fetch flights. Is the backend server running?</p>`;
+            } finally {
+                // Hide loader
+                loader.classList.add('hidden');
+            }
+        }
+
+        /**
+         * Displays the flight results on the page.
+         */
+        function displayFlights(flights) {
+            resultsContainer.innerHTML = ''; // Clear any previous content
+
+            if (flights.length === 0) {
+                resultsContainer.innerHTML = `<p class="text-center text-slate-500">No flights found for this route.</p>`;
+                return;
+            }
+
+            flights.forEach(flight => {
+                const flightCard = document.createElement('div');
+                flightCard.className = 'bg-white p-5 rounded-lg shadow-md flex justify-between items-center';
+                
+                flightCard.innerHTML = `
+                    <div>
+                        <p class="text-xl font-bold text-slate-800">${flight.flight_number}</p>
+                        <p class="text-sm text-slate-500">${flight.origin} &rarr; ${flight.destination}</p>
+                        <p class="text-xs text-slate-400 mt-1">${flight.available_seats} seats available</p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-2xl font-semibold text-sky-600">$${flight.price}</p>
+                        <button 
+                            onclick="handleBooking('${flight.flight_number}')"
+                            class="mt-2 bg-green-500 text-white font-semibold px-4 py-2 rounded-md hover:bg-green-600 transition-colors duration-300 text-sm"
+                            ${flight.available_seats === 0 ? 'disabled' : ''}
+                        >
+                            ${flight.available_seats === 0 ? 'Sold Out' : 'Book Now'}
+                        </button>
+                    </div>
+                `;
+                resultsContainer.appendChild(flightCard);
+            });
+        }
+
+        /**
+         * Handles the booking process when a "Book Now" button is clicked.
+         */
+        async function handleBooking(flightNumber) {
+            const passengerName = prompt("Please enter passenger name:", "John Doe");
+
+            if (!passengerName) {
+                showMessage('Booking cancelled.', 'bg-yellow-500');
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/book`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        flight_number: flightNumber,
+                        passenger_name: passengerName,
+                    }),
+                });
+
+                const result = await response.json();
+
+                if (response.ok) {
+                    showMessage(`Booking successful! ID: ${result.booking_id}`, 'bg-green-500');
+                    // Refresh the search to show updated seat count
+                    document.getElementById('search-form').dispatchEvent(new Event('submit'));
+                } else {
+                    throw new Error(result.error || 'Booking failed.');
+                }
+            } catch (error) {
+                console.error('Error booking ticket:', error);
+                showMessage(error.message, 'bg-red-500');
+            }
+        }
+
+        /**
+         * Shows a temporary notification message on the screen.
+         */
+        function showMessage(text, bgColorClass) {
+            messageText.textContent = text;
+            messageBox.className = `fixed top-5 right-5 text-white p-4 rounded-lg shadow-xl transition-transform transform ${bgColorClass}`;
+            
+            // Show the message
+            messageBox.classList.remove('translate-x-full');
+            
+            // Hide it after 3 seconds
+            setTimeout(() => {
+                messageBox.classList.add('translate-x-full');
+            }, 3000);
+        }
+
+    </script>
+</body>
+</html>
